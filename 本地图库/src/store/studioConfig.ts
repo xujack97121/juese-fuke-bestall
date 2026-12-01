@@ -4,6 +4,7 @@ import { PROVIDER_META, DEFAULT_COMFY_PRESET, COMFYUI_WORKFLOW_TEMPLATES } from 
 import { DEFAULT_PIXAI_PARAMS, PIXAI_MODEL, PIXAI_MODELS } from '@/services/pixai'
 
 const COMFY_CONFIG_VERSION = 3
+export const IMAGE_CONFIG_KEY = 'pose_atlas_api_config_v3'
 
 export const shouldEnableProxyByDefault = (provider?: ImageProviderId) =>
   provider === 'qwen' || provider === 'doubao' || provider === 'pixai' || provider === 'zhenlabs'
@@ -15,6 +16,7 @@ export const DEFAULT_API_CONFIG: ApiConfig = {
   stylePreset: 'realistic',
   sendStitchedSheet: false,
   providers: {
+    hunyuan: { baseUrl: PROVIDER_META.hunyuan.defaultBaseUrl, apiKey: '', model: PROVIDER_META.hunyuan.models[0].value, customModel: '' },
     zhenlabs: { baseUrl: PROVIDER_META.zhenlabs.defaultBaseUrl, apiKey: '', model: '', customModel: '' },
     pixai: { baseUrl: PROVIDER_META.pixai.defaultBaseUrl, apiKey: '', model: PIXAI_MODEL, customModel: '' },
     gemini: {
@@ -133,6 +135,7 @@ export function mergeStoredConfig(raw: unknown): ApiConfig {
     activeProvider,
     useProxy,
     providers: {
+      hunyuan: { ...DEFAULT_API_CONFIG.providers.hunyuan, ...obj.providers?.hunyuan },
       zhenlabs: withRelayCatalog(relay, relay.imageModelIds ?? (relay.catalogModels && imageModelIds(relay.catalogModels))),
       gemini: { ...DEFAULT_API_CONFIG.providers.gemini, ...obj.providers?.gemini },
       gpt: { ...DEFAULT_API_CONFIG.providers.gpt, ...obj.providers?.gpt },

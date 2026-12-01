@@ -1,5 +1,6 @@
 import { generateWithPixAi, PIXAI_MODELS, type PixAiTaskHandle, type PreparedPixAiGeneration } from './pixai'
 import { generateRelayImage, RELAY_BASE } from './zhenlabs'
+import { generate as generateDrawImage } from '../imagedraw/providers'
 import { dataUrlToBlob } from '@/lib/dataUrlToBlob'
 import type { ApiConfig, ExtraReferenceImage, ImageProviderId, RecipeState } from '@/types/gallery'
 import { getGptInputFidelity } from '@/lib/gptImageCapabilities'
@@ -27,6 +28,10 @@ export const PROVIDER_META: Record<
     models: ProviderModelOption[]
   }
 > = {
+  hunyuan: {
+    id: 'hunyuan', name: '腾讯混元图像', shortName: '混元', defaultBaseUrl: 'https://aiart.tencentcloudapi.com', docUrl: 'https://cloud.tencent.com/product/aiart',
+    models: ['hunyuan-image-3.0', 'hunyuan-image-2.0', 'hunyuan-image-2.0-lite', 'custom'].map(value => ({ value, label: value === 'custom' ? '自定义模型 ID' : value })),
+  },
   zhenlabs: {
     id: 'zhenlabs', name: '中转站', shortName: '中转站', defaultBaseUrl: RELAY_BASE,
     docUrl: 'https://platform.openai.com/docs/guides/tools-image-generation', models: [],
@@ -410,10 +415,11 @@ async function srcToPngDataUrl(src: string): Promise<string> {
 async function smartFetch(
   targetUrl: string,
   init: RequestInit,
-  useProxy: boolean
+  useProxy: boolean,
+  signal?: AbortSignal
 ): Promise<Response> {
   if (!useProxy) {
-    return fetch(targetUrl, init)
+    return fetch(targetUrl, { ...init, signal, redirect: 'error' })
   }
   const headers = new Headers(init.headers)
   headers.set('x-target-url', targetUrl)
@@ -421,6 +427,7 @@ async function smartFetch(
     method: init.method || 'POST',
     headers,
     body: init.body,
+    signal,
   })
 }
 
@@ -844,7 +851,7 @@ export async function detectComfyUi(
 ): Promise<{ baseUrl: string; info: string } | null> {
   for (const url of comfyCandidateUrls(current)) {
     try {
-      const info = await testComfyConnection(url, apiKey)
+      const info = await testComfyConnection(url, url === normalizeComfyBase(current) ? apiKey : '')
       return { baseUrl: url, info }
     } catch {
       /* try next */
@@ -875,14 +882,14 @@ function comboOptions(spec: any): string[] | null {
 
 const baseName = (s: string) => s.split(/[\\/]/).pop()!.toLowerCase()
 
-export async function fetchComfyObjectInfo(baseUrl: string, apiKey: string, workflowJson: string): Promise<ComfyObjectInfo> {
+export async function fetchComfyObjectInfo(baseUrl: string, apiKey: string, workflowJson: string, signal?: AbortSignal): Promise<ComfyObjectInfo> {
   const parsed = parseComfyWorkflowNodes(workflowJson)
   if (!parsed.valid) throw new Error(parsed.error || '工作流 JSON 无效')
   const workflow: ComfyWorkflow = JSON.parse(workflowJson)
   const base = normalizeComfyBase(baseUrl)
   const classes = Array.from(new Set(Object.values(workflow).map((node) => node.class_type).filter(Boolean)))
   const entries = await Promise.all(classes.map(async (cls) => {
-    const res = await comfyFetch(base, `/object_info/${encodeURIComponent(cls)}`, {}, apiKey, 15000)
+    const res = await comfyFetch(base, `/object_info/${encodeURIComponent(cls)}`, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }, apiKey, 15000)
     if (!res.ok) throw new Error(`[ComfyUI] 无法读取节点「${cls}」的定义（HTTP ${res.status}），请检查连接地址、访问令牌和网关接口权限。`)
     const json = await readJsonSafe(res)
     return [cls, json?.[cls]] as const
@@ -1548,6 +1555,8 @@ async function generateWithComfyUi(params: {
 }
 
 export async function generateCharacterImage(params: {
+  allowPromptOnly?: boolean
+  imageSize?: string
   recipe: RecipeState
   prompt: string
   config: ApiConfig
@@ -1576,7 +1585,7 @@ export async function generateCharacterImage(params: {
       ? Object.values(recipe.workflowImages || {}).map((image) => image.url) : []),
   ].filter(Boolean) as string[]
 
-  if (!rawSources.length) {
+  if (!rawSources.length && !params.allowPromptOnly) {
     throw new Error('请先选择或上传至少 1 张参考图')
   }
 
@@ -1598,6 +1607,7 @@ export async function generateCharacterImage(params: {
   // 3) 或者使用 Gemini Native 原生接口 / OpenAI multipart/form-data 模式
   const needBase64 =
     provider === 'zhenlabs' ||
+    provider === 'hunyuan' ||
     config.imagePassMode === 'base64' ||
     config.sendStitchedSheet ||
     (provider === 'gemini' && config.geminiParams.endpointMode === 'native') ||
@@ -1616,6 +1626,13 @@ export async function generateCharacterImage(params: {
     return { imageUrl, modelUsed: model, providerUsed: provider }
   }
 
+  if (provider === 'hunyuan') {
+    const blob = await generateDrawImage({ id: provider, kind: 'tencent-hunyuan', name: PROVIDER_META.hunyuan.name, enabled: true, api_key: apiKey, base_url: baseUrl },
+      { provider_id: provider, request_id: crypto.randomUUID(), model, prompt, display_prompt: prompt, size: null, image_paths: [], workspace: 'studio' },
+      allImageRefs.map(dataUrlToBlob), params.signal ?? AbortSignal.timeout(600000))
+    return { imageUrl: await blobToDataUrl(blob), modelUsed: model, providerUsed: provider }
+  }
+
   let res: Response
   let json: any
 
@@ -1623,9 +1640,9 @@ export async function generateCharacterImage(params: {
   // 协议 1: OpenAI GPT Image (gpt-image-2.5 / gpt-image-2 / gpt-image-1.5 / 1)
   // =========================================================================
   if (provider === 'gpt') {
-    const g = config.gptParams
+    const g = { ...config.gptParams, size: params.imageSize ?? config.gptParams.size }
     const inputFidelity = getGptInputFidelity(model, g.inputFidelity)
-    const v1 = baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`
+    const v1 = /^https?:\/\/[^/]+$/i.test(baseUrl) ? `${baseUrl}/v1` : baseUrl
 
     if (g.endpointMode === 'images_edits_json') {
       // OpenAI 最新 /v1/images/edits JSON 协议：直接传 images: [{ image_url: "https://..." }]，无需上传文件流！
@@ -1651,7 +1668,7 @@ export async function generateCharacterImage(params: {
           },
           body: JSON.stringify(payload),
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     } else if (g.endpointMode === 'images_edits') {
@@ -1676,7 +1693,7 @@ export async function generateCharacterImage(params: {
           headers: { Authorization: `Bearer ${apiKey}` },
           body: fd,
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     } else if (g.endpointMode === 'responses') {
@@ -1706,7 +1723,7 @@ export async function generateCharacterImage(params: {
             tools: [toolCfg],
           }),
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     } else {
@@ -1729,7 +1746,7 @@ export async function generateCharacterImage(params: {
             modalities: ['text', 'image'],
           }),
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     }
@@ -1772,7 +1789,7 @@ export async function generateCharacterImage(params: {
             },
           }),
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     } else {
@@ -1795,7 +1812,7 @@ export async function generateCharacterImage(params: {
             modalities: ['text', 'image'],
           }),
         },
-        config.useProxy
+        config.useProxy, params.signal
       )
       json = await res.json()
     }
@@ -1842,7 +1859,7 @@ export async function generateCharacterImage(params: {
           },
         }),
       },
-      config.useProxy
+      config.useProxy, params.signal
     )
     json = await res.json()
   }
@@ -1878,7 +1895,7 @@ export async function generateCharacterImage(params: {
           response_format: db.responseFormat,
         }),
       },
-      config.useProxy
+      config.useProxy, params.signal
     )
     json = await res.json()
   }

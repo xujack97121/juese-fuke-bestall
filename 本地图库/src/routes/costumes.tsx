@@ -253,7 +253,7 @@ function CostumesPage() {
       {filtered.length === 0 ? (
         <EmptyState title={t('没有找到匹配的服装穿搭')} description={t('试试更换搜索词或切换分类')} />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="bestall-gallery-grid">
           {filtered.slice(0, shown).map((item, idx) => {
             const picked = recipe.costume?.id === item.id
             return (

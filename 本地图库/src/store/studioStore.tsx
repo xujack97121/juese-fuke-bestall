@@ -1,5 +1,5 @@
 import { PIXAI_MODEL, PixAiRejectedError, PixAiTerminalError, resumePixAiTask, } from '@/services/pixai'
-import { DEFAULT_API_CONFIG, mergeStoredConfig, shouldEnableProxyByDefault } from './studioConfig'
+import { DEFAULT_API_CONFIG, IMAGE_CONFIG_KEY as CFG_KEY, mergeStoredConfig, shouldEnableProxyByDefault } from './studioConfig'
 import { relayOrigin, RELAY_BASE, withRelayCatalog } from '@/services/zhenlabs'
 import { migrateActiveTask, taskHistoryId, type ActiveTask } from '@/lib/generationTask'
 import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -50,11 +50,14 @@ import type {
 } from '@/types/gallery'
 import { costumeName, portraitStyle, poseName, t, term, tn } from '@/i18n'
 
-const CFG_KEY = 'pose_atlas_api_config_v3'
 const RECIPE_KEY = 'pose_atlas_recipe_v3'
 const HISTORY_KEY = 'pose_atlas_history_v3'
 const TASK_KEY = 'pose_atlas_active_task_v1'
 const SAFE_MODE_KEY = 'pose_atlas_safe_mode_v1'
+
+function serviceOrigin(base: string) {
+  try { return base.trim() ? new URL(base, window.location.href).origin : '' } catch { return '' }
+}
 
 interface StudioContextValue {
   comfyConnection: ComfyConnectionState
@@ -245,6 +248,18 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }, [apiConfig])
 
   useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== CFG_KEY && event.key !== null)) return
+      try {
+        const current = localStorage.getItem(CFG_KEY)
+        setApiConfig(current ? mergeStoredConfig(JSON.parse(current)) : DEFAULT_API_CONFIG)
+      } catch { setApiConfig(DEFAULT_API_CONFIG) }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+
+  useEffect(() => {
     try {
       localStorage.setItem(SAFE_MODE_KEY, String(safeMode))
     } catch {}
@@ -433,6 +448,8 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         const config = baseChanged || old.apiKey !== next.apiKey ? withRelayCatalog(next) : withRelayCatalog(next, next.imageModelIds)
         return { ...prev, providers: { ...prev.providers, zhenlabs: config }, ...(originChanged ? { useProxy: relayOrigin(next.baseUrl) === relayOrigin(RELAY_BASE) } : {}) }
       }
+      const old = prev.providers[provider]
+      const connectionChanged = (patch.baseUrl !== undefined && patch.baseUrl !== old.baseUrl) || (patch.apiKey !== undefined && patch.apiKey !== old.apiKey)
       return {
       ...prev,
       providers: {
@@ -440,9 +457,12 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         [provider]: {
           ...prev.providers[provider],
           ...patch,
+          ...(connectionChanged && { imageModelIds: undefined }),
+          ...(patch.baseUrl !== undefined && serviceOrigin(patch.baseUrl) !== serviceOrigin(prev.providers[provider].baseUrl) ? { apiKey: '' } : {}),
         },
       },
       ...(provider === 'pixai' && patch.model ? { pixaiParams: { ...prev.pixaiParams, mode: 'default' as const } } : {}),
+      ...(provider === 'comfyui' && connectionChanged && { comfyuiParams: { ...prev.comfyuiParams, modelSelections: undefined } }),
       }
     })
   }
@@ -529,6 +549,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController()
     trackingRef.current = controller
     try {
+      if (serviceOrigin(record.task.baseUrl) !== serviceOrigin(apiConfig.providers[record.task.provider ?? 'comfyui'].baseUrl)) {
+        throw new Error('任务所属服务与当前配置不同。请在全局设置恢复原服务后再继续跟踪。')
+      }
       await saveActive({ ...record, paused: false })
       const result = record.task.provider === 'pixai'
         ? await resumePixAiTask({ task: record.task, apiKey: apiConfig.providers.pixai.apiKey, onProgress: setGenerationProgress, signal: controller.signal })

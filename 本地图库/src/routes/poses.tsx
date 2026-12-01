@@ -315,7 +315,7 @@ function PosesPage() {
       {totalCount === 0 ? (
         <EmptyState title={t('没有找到匹配的姿势')} description={t('试试更换搜索词或重置筛选条件')} />
       ) : viewMode === 'group' ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="bestall-gallery-grid">
           {filteredGroups.slice(0, shown).map((group, gIdx) => {
             const item = getActiveGroupItem(group)
             const picked = recipe.pose?.id === item.id
@@ -399,7 +399,7 @@ function PosesPage() {
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className="bestall-gallery-grid bestall-gallery-grid--compact">
           {filteredSingles.slice(0, shown).map((item) => {
             const picked = recipe.pose?.id === item.id
             const gIdx = filteredGroups.findIndex((g) => g.items.some((x) => x.id === item.id))

@@ -1,4 +1,4 @@
-.wb { --ink:#1b2535; --muted:#526176; --line:#d7dee7; --blue:#244fc6; color-scheme:light; display:flex; flex-direction:column; min-height:100svh; color:var(--ink); background:#f5f7fa; }
+.wb { --ink:#1b2535; --muted:#526176; --line:#d7dee7; --blue:#244fc6; display:flex; flex-direction:column; min-height:100svh; color:var(--ink); background:#f5f7fa; }
 .wb-wrap { width:min(1184px,calc(100% - 88px)); margin-inline:auto; }
 .wb-bar { border-bottom:1px solid var(--line); background:#fcfdfe; }
 .wb-bar-inner,.wb-brand,.wb-local,.wb-module,.wb-action,.wb-section-heading,.wb-board-label,.wb-footer { display:flex; align-items:center; }
@@ -37,6 +37,8 @@
 .wb-print figcaption { display:flex; justify-content:space-between; align-items:center; gap:4px; padding:6px 2px 2px; color:#39495c; font-size:10px; font-weight:600; }
 .wb-print small { font-size:8px; letter-spacing:0; color:#596779; }
 .wb-section-heading { margin:30px 0 13px; gap:10px; }
+.wb-main.wb-home { padding-top:clamp(16px,2vw,28px); }
+.wb-home .wb-section-heading { margin-top:0; }
 .wb-section-heading h3 { font-size:17px; font-weight:650; }
 .wb-section-heading>span { color:#5c697b; }
 .wb-section-heading i { flex:1; background:var(--line); height:1px; margin-left:4px; }
@@ -68,3 +70,9 @@
 .bestall-shell .cc-map strong,.bestall-shell .cc-map div { color:#324f40; background:#fafbf5; border-color:#c7d2c2; }
 .bestall-shell .wb-kicker,.bestall-shell .wb-module,.bestall-shell .wb-board-label { color:#536754; }
 .bestall-shell .wb-intro h1,.bestall-shell .wb-copy h2 { font-family:'Songti SC','STSong','SimSun',serif; letter-spacing:-.035em; }
+.dark .bestall-shell .wb { --ink: var(--app-ink); --muted: var(--app-muted); --line: var(--app-line); background: var(--app-canvas); }
+.dark .bestall-shell :is(.wb-feature, .wb-shortcut, .wb-bar, .wb-print, .cc-map strong, .cc-map div) { background: var(--app-panel); border-color: var(--line); color: var(--ink); }
+.dark .bestall-shell :is(.wb-icon, .wb-shortcut:hover, .wb-board) { background: var(--app-raised); border-color: var(--line); color: var(--app-accent); }
+.dark .bestall-shell :is(.wb-kicker, .wb-module, .wb-board-label, .wb-local, .wb-arrow, .wb-footer, .wb-section-heading>span, .wb-print figcaption, .wb-print small, .cc-map small) { color: var(--muted); }
+.dark .wb-shortcut:hover :is(.wb-icon, .wb-arrow) { color: var(--app-accent); }
+.dark .wb a:focus-visible { outline-color: var(--app-accent); }

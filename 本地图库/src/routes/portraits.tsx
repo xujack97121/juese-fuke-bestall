@@ -220,7 +220,7 @@ function PortraitsPage() {
       {filtered.length === 0 ? (
         <EmptyState title={t('没有找到匹配的人像参考')} description={t('试试更换发型关键词或重置筛选')} />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div className="bestall-gallery-grid">
           {filtered.slice(0, shown).map((item, idx) => {
             const picked = recipe.portrait?.id === item.id
             return (

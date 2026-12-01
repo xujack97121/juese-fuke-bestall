@@ -1,0 +1,68 @@
+const { chromium } = require(process.env.PLAYWRIGHT_LIB || 'playwright')
+const assert = require('node:assert/strict')
+
+async function verify() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true })
+  try {
+    const page = await browser.newPage()
+    const connections = { wechat: { account: 'wx-test', extra: 'cover' }, weibo: {} }, sent = [], saved = []
+    await page.route('**/api/leads/**', async route => {
+      const action = new URL(route.request().url()).pathname.split('/').pop()
+      const input = route.request().postDataJSON() || {}
+      const reply = (json, status = 200) => route.fulfill({ status, json })
+      if (action === 'configure') { saved.push(input); connections[input.platform] = { account: input.account, extra: input.extra } }
+      if (action === 'remove') delete connections[input.platform]
+      if (action === 'report') return reply([{ day: input.start, cost: 12.34, clicks: 4, views: 44 }])
+      if (action === 'publish') {
+        sent.push(input.platform)
+        if (input.platform === 'weibo' && sent.filter(item => item === 'weibo').length === 1) return reply({ error: '模拟权限不足' }, 422)
+        return reply({ state: input.platform === 'wechat' ? 'submitted' : 'published', id: 'example-receipt' })
+      }
+      return reply(connections)
+    })
+    page.on('dialog', dialog => dialog.accept())
+    await page.goto(`${process.env.BASE_URL || 'http://127.0.0.1:5273'}/leads`)
+    const channel = name => page.getByRole('form', { name: `${name}配置`, exact: true })
+    const tencent = channel('腾讯广告'), ocean = channel('巨量引擎')
+    const settings = page.getByRole('button', { name: '渠道配置', exact: true })
+    const close = page.getByRole('button', { name: '关闭渠道配置' })
+    assert.equal(await tencent.isVisible(), false)
+    await settings.click()
+    await ocean.getByLabel('广告主 ID').fill('987')
+    await tencent.getByLabel('广告主 ID').fill('123'); await tencent.getByLabel('Access Token').fill('fixture')
+    await tencent.getByRole('button', { name: '保存配置' }).click(); await tencent.getByText('配置已保存').waitFor()
+    assert.equal(await ocean.getByLabel('广告主 ID').inputValue(), '987')
+    assert.equal(await tencent.getByLabel('Access Token').inputValue(), '')
+    await page.reload(); await settings.click(); await tencent.getByText('已配置', { exact: true }).waitFor()
+    assert.equal(await tencent.getByLabel('广告主 ID').inputValue(), '123')
+    await tencent.getByLabel('广告主 ID').fill('456'); await tencent.getByRole('button', { name: '撤销' }).click()
+    assert.equal(await tencent.getByLabel('广告主 ID').inputValue(), '123')
+    await tencent.getByLabel('广告主 ID').fill('456'); await tencent.getByRole('button', { name: '保存配置' }).click()
+    await tencent.getByText('配置已保存').waitFor(); assert.equal(saved.at(-1).secret, '')
+    await page.keyboard.press('Escape'); assert.equal(await settings.evaluate(button => button === document.activeElement), true)
+    await page.getByRole('button', { name: '查询报表' }).click(); await page.getByRole('cell', { name: '44' }).waitFor()
+    await page.getByRole('button', { name: 'GEO', exact: true }).click()
+    await page.getByLabel('内容标题').fill('标题'); await settings.click()
+    const wechat = channel('微信公众号'); assert.equal(await wechat.getByLabel('AppID').inputValue(), 'wx-test')
+    await wechat.getByLabel('AppSecret').fill('replacement'); await wechat.getByRole('button', { name: '保存配置' }).click()
+    await wechat.getByText('配置已保存').waitFor(); assert.equal(saved.at(-1).secret, 'replacement'); assert.deepEqual(sent, [])
+    await close.click(); assert.equal(await page.getByLabel('内容标题').inputValue(), '标题')
+    await page.getByLabel('正文', { exact: true }).fill('正文'); await page.getByLabel('原文链接').fill('https://example.org/article')
+    await page.getByRole('checkbox', { name: '微信公众号' }).check(); await page.getByRole('checkbox', { name: '微博' }).check()
+    await page.getByRole('button', { name: '一键发布' }).click(); await page.getByText(/模拟权限不足/).waitFor(); await page.getByText(/已提交（非发布完成）/).waitFor()
+    await page.getByRole('button', { name: '一键发布' }).click(); await page.getByText(/已发布，回执/).waitFor()
+    assert.deepEqual(sent.sort(), ['wechat', 'weibo', 'weibo'].sort())
+    await page.getByRole('button', { name: '互动评论', exact: true }).click()
+    assert.equal(await page.getByRole('heading', { level: 2 }).count(), 0)
+    await page.getByRole('button', { name: '消息', exact: true }).click()
+    await page.getByText('请在 Bestall 桌面版打开', { exact: true }).waitFor()
+    assert.ok(await page.getByRole('button', { name: '添加账号', exact: true }).isDisabled())
+    await page.setViewportSize({ width: 375, height: 780 }); await page.getByRole('button', { name: 'SEO', exact: true }).click()
+    await settings.click()
+    await tencent.getByRole('button', { name: '移除配置' }).click(); await tencent.getByText('配置已移除').waitFor()
+    assert.equal(await tencent.getByLabel('广告主 ID').inputValue(), '')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    console.log('PASS: configurations, report, publish and retry, desktop-only WeChat panel, mobile width')
+  } finally { await browser.close() }
+}
+verify().catch(error => { console.error(error); process.exitCode = 1 })

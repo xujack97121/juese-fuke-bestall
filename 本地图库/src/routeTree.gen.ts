@@ -15,6 +15,7 @@ import { Route as CostumesRouteImport } from './routes/costumes'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LeadsRouteImport } from './routes/leads'
+import { Route as ModelSettingsRouteImport } from './routes/model-settings'
 import { Route as PortraitsRouteImport } from './routes/portraits'
 import { Route as PosesRouteImport } from './routes/poses'
 import { Route as RadarRouteImport } from './routes/radar'
@@ -50,6 +51,11 @@ const GuideRoute = GuideRouteImport.update({
 const LeadsRoute = LeadsRouteImport.update({
   id: '/leads',
   path: '/leads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ModelSettingsRoute = ModelSettingsRouteImport.update({
+  id: '/model-settings',
+  path: '/model-settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PortraitsRoute = PortraitsRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
   '/leads': typeof LeadsRoute
+  '/model-settings': typeof ModelSettingsRoute
   '/portraits': typeof PortraitsRoute
   '/poses': typeof PosesRoute
   '/radar': typeof RadarRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
   '/leads': typeof LeadsRoute
+  '/model-settings': typeof ModelSettingsRoute
   '/portraits': typeof PortraitsRoute
   '/poses': typeof PosesRoute
   '/radar': typeof RadarRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/gallery': typeof GalleryRoute
   '/guide': typeof GuideRoute
   '/leads': typeof LeadsRoute
+  '/model-settings': typeof ModelSettingsRoute
   '/portraits': typeof PortraitsRoute
   '/poses': typeof PosesRoute
   '/radar': typeof RadarRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/guide'
     | '/leads'
+    | '/model-settings'
     | '/portraits'
     | '/poses'
     | '/radar'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/guide'
     | '/leads'
+    | '/model-settings'
     | '/portraits'
     | '/poses'
     | '/radar'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/gallery'
     | '/guide'
     | '/leads'
+    | '/model-settings'
     | '/portraits'
     | '/poses'
     | '/radar'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   GalleryRoute: typeof GalleryRoute
   GuideRoute: typeof GuideRoute
   LeadsRoute: typeof LeadsRoute
+  ModelSettingsRoute: typeof ModelSettingsRoute
   PortraitsRoute: typeof PortraitsRoute
   PosesRoute: typeof PosesRoute
   RadarRoute: typeof RadarRoute
@@ -228,6 +241,13 @@ declare module '@tanstack/react-router' {
       path: '/leads'
       fullPath: '/leads'
       preLoaderRoute: typeof LeadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/model-settings': {
+      id: '/model-settings'
+      path: '/model-settings'
+      fullPath: '/model-settings'
+      preLoaderRoute: typeof ModelSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portraits': {
@@ -282,6 +302,7 @@ const rootRouteChildren: RootRouteChildren = {
   GalleryRoute: GalleryRoute,
   GuideRoute: GuideRoute,
   LeadsRoute: LeadsRoute,
+  ModelSettingsRoute: ModelSettingsRoute,
   PortraitsRoute: PortraitsRoute,
   PosesRoute: PosesRoute,
   RadarRoute: RadarRoute,

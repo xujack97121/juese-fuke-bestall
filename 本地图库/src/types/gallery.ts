@@ -85,7 +85,7 @@ export interface RecipeState {
   extraImages?: ExtraReferenceImage[]
 }
 
-export type ImageProviderId = 'gemini' | 'gpt' | 'zhenlabs' | 'qwen' | 'doubao' | 'comfyui' | 'pixai'
+export type ImageProviderId = 'gemini' | 'gpt' | 'zhenlabs' | 'qwen' | 'doubao' | 'comfyui' | 'pixai' | 'hunyuan'
 
 export interface ProviderEndpointConfig {
   catalogModels?: string[]
@@ -106,6 +106,7 @@ export interface WorkflowParameterOverrides {
 }
 
 export interface ComfyUiParams {
+  modelSelections?: { workflowId: string; byInput: Record<string, string[]> }
   parameterOverrides?: WorkflowParameterOverrides
   workflowPreset: 'qwen2509_3img' | 'qwen2509_2img' | 'qwen21_3img' | 'qwen21_2img' | 'custom'
   workflowJson: string

@@ -1,0 +1,306 @@
+import { Link } from '@tanstack/react-router'
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
+  RotateCcwIcon,
+  ScanSearchIcon,
+  SparklesIcon,
+} from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from '@/lib/notifications'
+import { Field, Section } from '@/components/common/FormSection'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { detectComfyUi, PROVIDER_META } from '@/services/aiGenerator'
+import { discoverRelayModels, relayModelOptions } from '@/services/zhenlabs'
+import { useStudio } from '@/store/studioStore'
+import type { GeminiParams, GptParams, ImagePassMode, ImageProviderId } from '@/types/gallery'
+import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
+import { COMFY_CONNECTION_LABELS } from '@/store/useComfyConnection'
+import { t } from '@/i18n'
+import { imageConnection, importDrawConnection } from '@/services/sharedImageConfig'
+import { models as discoverDrawModels, type Provider } from '@/imagedraw/providers'
+import { legacyDrawProfiles } from '@/imagedraw/runtime'
+import { drawModel } from '@/imagedraw/scene'
+import { ModelCatalogPicker } from '@/components/common/ModelCatalogPicker'
+import { ComfyModelCatalog } from '@/components/studio/ComfyModelCatalog'
+
+const PROVIDER_ORDER: ImageProviderId[] = ['gemini', 'gpt', 'zhenlabs', 'qwen', 'doubao', 'hunyuan', 'pixai', 'comfyui']
+
+export function StudioConnectionSettings() {
+  const { apiConfig, updateApiConfig, updateProviderConfig, updateGptParams, updateGeminiParams, comfyConnection } = useStudio()
+  const [showKey, setShowKey] = useState(false)
+  const [testingComfy, setTestingComfy] = useState(false)
+  const [legacy, setLegacy] = useState<Provider[]>([])
+  const [legacyId, setLegacyId] = useState('')
+  useEffect(() => {
+    let active = true
+    legacyDrawProfiles().then(rows => { if (active) setLegacy(rows.filter(row => row.enabled && drawModel(row))) }).catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const pid = apiConfig.activeProvider
+  const meta = PROVIDER_META[pid]
+  const pCfg = apiConfig.providers[pid]
+  const presetCatalog = pid === 'pixai' || pid === 'hunyuan'
+  const { baseUrl, apiKey } = pCfg, { useProxy } = apiConfig
+  const draw = imageConnection(apiConfig)
+  const chatGemini = pid === 'gemini' && apiConfig.geminiParams.endpointMode === 'openai_chat'
+  const base = baseUrl.trim().replace(/\/+$/, '')
+  const catalogBase = chatGemini ? (base.endsWith('/v1') ? base : `${base}/v1`) : draw.base_url
+  const catalogKind = chatGemini ? 'openai-compatible' : draw.kind
+  const loadModels = useCallback(async (signal: AbortSignal) => {
+    if (presetCatalog) return PROVIDER_META[pid].models.map(item => item.value).filter(id => id !== 'custom')
+    if (pid === 'zhenlabs') return discoverRelayModels(baseUrl, apiKey, useProxy, signal)
+    return (await discoverDrawModels({ id: pid, name: pid, enabled: true, kind: catalogKind, base_url: catalogBase, api_key: apiKey, useProxy }, signal)).map(item => item.id)
+  }, [pid, presetCatalog, baseUrl, apiKey, useProxy, catalogKind, catalogBase])
+
+  const handleDetectComfy = async () => {
+    setTestingComfy(true)
+    try {
+      const found = await detectComfyUi(pCfg.baseUrl, pCfg.apiKey)
+      if (!found) {
+        toast.error(t('未找到可用的 ComfyUI（已尝试当前地址、127.0.0.1:8000、127.0.0.1:8188），请确认已启动并检查跨域设置'), {
+          duration: 10000,
+        })
+        return
+      }
+      updateProviderConfig('comfyui', { baseUrl: found.baseUrl })
+      toast.success(t('已识别：{info}（{url}）', { info: found.info, url: found.baseUrl }))
+    } finally {
+      setTestingComfy(false)
+    }
+  }
+
+  return (
+    <section className="grid min-w-0 gap-4 rounded-xl border bg-background p-4 text-foreground sm:p-6">
+      <div className="flex flex-wrap items-center gap-2"><h2 className="mr-auto text-xl font-semibold">AI 图片生成模型</h2><Button size="sm" variant="outline" asChild><Link to="/ai-images">返回 AI 生图</Link></Button><Button size="sm" asChild>
+            <Link to="/studio">
+              <SparklesIcon className="size-4" />
+              {t('返回合成台')}
+            </Link>
+          </Button></div>
+      <p className="text-sm text-muted-foreground">文生图、图像编辑、海报和角色合成共用当前供应商、地址、密钥与模型。PixAI 的三图槽位和 ComfyUI 工作流请在角色合成台使用。</p>
+      {legacy.length > 0 && <div className="flex flex-wrap items-end gap-2"><label>从旧生图配置导入<select value={legacyId} onChange={event => setLegacyId(event.target.value)}>
+        <option value="">选择已保存的配置</option>{legacy.map(row => <option key={row.id} value={row.id}>{row.name} · {drawModel(row)}</option>)}
+      </select></label><Button variant="outline" disabled={!legacyId} onClick={() => {
+        const row = legacy.find(item => item.id === legacyId)
+        if (!row || !window.confirm('将此配置用于所有图片任务，并替换该供应商现有的连接参数？原始旧配置会保留。')) return
+        try { updateApiConfig(importDrawConnection(apiConfig, row)); toast.success('图片模型配置已导入') }
+        catch { toast.error('无法导入该配置，请手动填写。') }
+      }}>导入并启用</Button></div>}
+
+      {/* 五大协议切换标签 */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {PROVIDER_ORDER.map((id) => {
+          const itemMeta = PROVIDER_META[id]
+          const isActive = pid === id
+          const hasKey =
+            id === 'comfyui'
+              ? Boolean(apiConfig.providers.comfyui.baseUrl.trim())
+              : Boolean(apiConfig.providers[id].apiKey.trim())
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => updateApiConfig({ activeProvider: id })}
+              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                isActive
+                  ? 'border-primary bg-primary/6 font-semibold shadow-xs'
+                  : 'border-border/60 bg-card hover:bg-muted/40'
+              }`}
+            >
+              <span className="min-w-0"><span className="block truncate text-sm">{t(itemMeta.name)}</span><span className="block text-xs font-normal text-muted-foreground">{id === 'comfyui' ? t(COMFY_CONNECTION_LABELS[comfyConnection.status]) : hasKey ? t('已配置') : t('未配置 Key')}</span></span>
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full ${
+                  id === 'comfyui' && comfyConnection.status === 'connected' ? 'bg-emerald-500' : hasKey ? 'bg-amber-500' : 'bg-muted-foreground/30'
+                }`}
+                title={id === 'comfyui' ? t(COMFY_CONNECTION_LABELS[comfyConnection.status]) : hasKey ? t('已配置，尚未检测') : t('未配置 Key')}
+              />
+            </button>
+          )
+        })}
+      </div>
+
+      {pid === 'comfyui' && <ComfyConnectionStatus />}
+
+      {/* 当前厂商连接配置 */}
+      <Section
+        title={pid === 'zhenlabs' ? t('中转站') : t('{name} 连接配置', { name: t(meta.name) })}
+        actions={
+          <div className="flex items-center gap-1.5">
+            {pid === 'comfyui' && (
+              <>
+                <Button variant="outline" size="sm" onClick={handleDetectComfy} disabled={testingComfy}>
+                  <ScanSearchIcon className="size-3.5" />
+                  {t('自动识别')}
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" size="sm" asChild>
+              <a href={meta.docUrl} target="_blank" rel="noreferrer">
+                <ExternalLinkIcon className="size-3.5" />
+                {t('文档')}
+              </a>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                updateProviderConfig(pid, {
+                  baseUrl: meta.defaultBaseUrl,
+                  model: pid === 'zhenlabs' ? pCfg.imageModelIds?.[0] || '' : meta.models[0].value,
+                })
+                toast.success(t('已恢复默认'))
+              }}
+            >
+              <RotateCcwIcon className="size-3.5" />
+              {t('重置')}
+            </Button>
+          </div>
+        }
+      >
+        <Field
+          label={pid === 'comfyui' ? t('ComfyUI 地址 (Base URL)') : 'Base URL'}
+          hint={
+            pid === 'comfyui'
+              ? t('本地运行本站时填 /comfy（同源代理，无需改跨域设置）；直连时 ComfyUI 需加启动参数 --enable-cors-header "{origin}"。Desktop 版默认端口 8000，便携版 8188', { origin: typeof window !== 'undefined' ? window.location.origin : '*' })
+              : pid === 'zhenlabs' ? t('更换域名后需重新填写 API Key 并获取图片模型。') : undefined
+          }
+        >
+          <Input
+            disabled={pid === 'pixai'}
+            type={pid === 'comfyui' ? 'text' : 'url'}
+            value={pCfg.baseUrl}
+            onChange={(e) => updateProviderConfig(pid, { baseUrl: e.target.value })}
+            placeholder={meta.defaultBaseUrl}
+          />
+        </Field>
+
+        <Field label={pid === 'comfyui' ? t('API Key（可选，本地留空）') : 'API Key'}>
+          <div className="relative">
+            <Input
+              type={showKey ? 'text' : 'password'}
+              value={pCfg.apiKey}
+              onChange={(e) => updateProviderConfig(pid, { apiKey: e.target.value })}
+              placeholder={
+                pid === 'comfyui'
+                  ? t('本地 ComfyUI 无需填写，远程鉴权可填 Token')
+                  : t('输入 API Key（仅保存在本地浏览器）')
+              }
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((s) => !s)}
+              className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              {showKey ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+            </button>
+          </div>
+        </Field>
+
+        {pid !== 'comfyui' && (
+          <Field label={t('默认模型 ID')}>
+            <Select
+              disabled={pid === 'zhenlabs' && !pCfg.imageModelIds?.length}
+              value={pCfg.model}
+              onValueChange={(v) => updateProviderConfig(pid, { model: v })}
+            >
+              <SelectTrigger className="w-full font-mono text-xs">
+                <SelectValue placeholder={pid === 'zhenlabs' ? (pCfg.imageModelIds ? t('没有获取到图片模型') : t('请先获取图片模型')) : undefined} />
+              </SelectTrigger>
+              <SelectContent>
+                {(pid === 'zhenlabs' ? relayModelOptions(pCfg.imageModelIds) : [...meta.models, ...relayModelOptions(pCfg.imageModelIds).filter(item => !meta.models.some(preset => preset.value === item.value))]).map((m) => (
+                  <SelectItem key={m.value} value={m.value} className="font-mono text-xs">
+                    {t(m.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+
+        {pid === 'gpt' && <Field label={t('调用端点 (endpointMode)')}><Select value={apiConfig.gptParams.endpointMode} onValueChange={value => updateGptParams({ endpointMode: value as GptParams['endpointMode'] })}>
+          <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+            <SelectItem value="images_edits_json">/v1/images/edits (JSON)</SelectItem><SelectItem value="images_edits">/v1/images/edits (Multipart)</SelectItem>
+            <SelectItem value="responses">/v1/responses</SelectItem><SelectItem value="chat">/v1/chat/completions</SelectItem>
+          </SelectContent></Select></Field>}
+        {pid === 'gemini' && <Field label={t('调用端点 (endpointMode)')}><Select value={apiConfig.geminiParams.endpointMode} onValueChange={value => updateGeminiParams({ endpointMode: value as GeminiParams['endpointMode'] })}>
+          <SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="native">Native (:generateContent)</SelectItem><SelectItem value="openai_chat">OpenAI Chat (/v1/chat/completions)</SelectItem></SelectContent>
+        </Select></Field>}
+        {pid === 'comfyui' ? <ComfyModelCatalog /> : <>
+          {presetCatalog && <p className="col-span-full text-sm text-muted-foreground">此接口使用应用支持的预设，不查询账户权限。</p>}
+          <ModelCatalogPicker load={loadModels} current={draw.image_model ?? ''} selected={pCfg.imageModelIds}
+            label={id => meta.models.find(item => item.value === id)?.label ?? id}
+            disabled={!apiKey.trim() || !base} button={presetCatalog ? '查看支持的模型' : '获取图片模型'} empty="没有获取到图片模型。"
+            apply={(imageModelIds, model) => updateProviderConfig(pid, { imageModelIds, model, customModel: '' })} />
+        </>}
+
+        {pid !== 'comfyui' && pid !== 'zhenlabs' && pCfg.model === 'custom' && (
+          <Field label={t('自定义模型 ID')}>
+            <Input
+              value={pCfg.customModel}
+              onChange={(e) => updateProviderConfig(pid, { customModel: e.target.value })}
+              placeholder={pid === 'doubao' ? t('ep-2026xxxx 或模型 ID') : t('输入模型 ID')}
+              className="font-mono text-xs"
+            />
+          </Field>
+        )}
+      </Section>
+      {pid === 'hunyuan' && <p className="text-sm text-muted-foreground">腾讯云 API Key 格式为 SecretId:SecretKey，使用官方签名接口；编辑最多支持一张参考图。</p>}
+
+      {pid === 'comfyui' && (
+        <p className="text-sm text-muted-foreground">{t('模型由工作流决定。请返回合成台导入工作流，并设置人像、服装和姿势节点。')}</p>
+      )}
+
+      {/* 全局传输设置 */}
+      {pid === 'pixai' && <p className="text-sm text-muted-foreground">{t('支持 Tsubaki.3 和 Tsubaki.3 Flash，每次输出一张。人像、服装、姿势各一图，按原始图片上传；默认启用本站代理。Key 随请求发送到本站代理与 PixAI，请仅在可信部署上使用。')}</p>}
+      {pid !== 'comfyui' && (
+        <Section title={t('全局请求选项')}>
+          {pid !== 'pixai' && pid !== 'zhenlabs' && <Field label={t('参考图传参方式')}>
+            <Select
+              value={apiConfig.imagePassMode}
+              onValueChange={(v) => updateApiConfig({ imagePassMode: v as ImagePassMode })}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="url">{t('传递图片 URL（免上传文件，推荐）')}</SelectItem>
+                <SelectItem value="base64">{t('转 Base64 编码传输')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>}
+
+          <Field
+            label={t('服务端 CORS 代理 (/api/proxy)')}
+            hint={t('默认关闭（浏览器直连）；切换到阿里云百炼 (Qwen)、火山方舟 (Doubao) 或 PixAI 时会自动开启。仅支持白名单域名（可通过服务端环境变量 PROXY_ALLOWED_ORIGINS 扩展）')}
+          >
+            <div className="flex h-9 items-center justify-between rounded-xl border bg-background px-3">
+              <span className="text-xs text-muted-foreground">
+                {apiConfig.useProxy ? t('已启用（解决跨域限制）') : t('已关闭（浏览器直连）')}
+              </span>
+              <Switch
+                checked={apiConfig.useProxy}
+                onCheckedChange={(v) => updateApiConfig({ useProxy: v })}
+              />
+            </div>
+          </Field>
+        </Section>
+      )}
+
+      <div className="flex justify-end">
+        <Button size="sm" onClick={() => toast.success(t('配置已保存'))}>
+          <CheckIcon className="size-4" />
+          {t('保存配置')}
+        </Button>
+      </div>
+    </section>
+  )
+}

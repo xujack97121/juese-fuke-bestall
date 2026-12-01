@@ -1,5 +1,7 @@
 import fs from 'node:fs'
+import { handleRadar } from './server/radar/local.ts'
 import { handleProxy as forwardProxy } from './functions/api/proxy.ts'
+import { createLeadsHandler } from './server/leads/local.ts'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import tailwindcss from '@tailwindcss/vite'
@@ -24,6 +26,7 @@ const MIME: Record<string, string> = {
 // 1. 直接挂载仓库根目录下的 data/、thumbs/、img/，避免拷贝 6.8 GB 素材
 // 2. 提供 /api/proxy 同源转发接口，解决 DashScope (Qwen) / 火山方舟 (Doubao) 官方接口的浏览器 CORS 限制
 function localAssetsAndProxyPlugin(): Plugin {
+  const handleLeads = createLeadsHandler()
   const rootDir = import.meta.dirname
   const prefixes = ['/data/', '/thumbs/', '/img/', '/og-cover.jpg', '/robots.txt', '/sitemap.xml']
 
@@ -52,6 +55,8 @@ function localAssetsAndProxyPlugin(): Plugin {
 
   const serve = (req: any, res: any, next: any) => {
     const rawUrl = (req.url || '').split('?')[0]
+    if (rawUrl.startsWith('/api/radar/')) { void handleRadar(req, res); return }
+    if (rawUrl.startsWith('/api/leads/')) { void handleLeads(req, res); return }
     if (rawUrl === '/api/proxy') {
       void handleProxy(req, res)
       return
@@ -120,6 +125,7 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
+      input: { main: path.resolve(import.meta.dirname, 'index.html'), imageDraw: path.resolve(import.meta.dirname, 'assets/imagedraw/index.html') },
       output: {
         codeSplitting: {
           groups: [

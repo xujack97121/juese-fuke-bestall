@@ -17,6 +17,7 @@ export interface ProxyEnv {
  * 默认允许转发的上游 origin 规则。
  */
 const DEFAULT_ALLOWED_ORIGINS = [
+  'https://aiart.tencentcloudapi.com', 'https://hunyuan.tencentcloudapi.com',
   'https://sub.zhenlabs.cn',
   'https://dashscope.aliyuncs.com', // 阿里云百炼 / Qwen
   'https://ark.cn-beijing.volces.com', // 火山方舟 / Doubao
@@ -114,7 +115,9 @@ export const handleProxy = async (context: { request: Request; env?: ProxyEnv })
   }
 
   const relay = target.origin === 'https://sub.zhenlabs.cn'
-  const relayPaths = request.method === 'GET' ? ['/v1/models'] : ['/v1/responses', '/v1/images/edits']
+  const tencent = ['https://aiart.tencentcloudapi.com','https://hunyuan.tencentcloudapi.com'].includes(target.origin)
+  if (tencent && (request.method !== 'POST' || target.pathname !== '/' || target.search || !['TextToImageLite','TextToImageRapid','SubmitTextToImageJob','SubmitHunyuanImageJob','QueryTextToImageJob','QueryHunyuanImageJob'].includes(request.headers.get('x-tc-action') || ''))) return jsonResponse(403, 'Tencent image action not allowed')
+  const relayPaths = request.method === 'GET' ? ['/v1/models'] : ['/v1/responses', '/v1/images/edits', '/v1/images/generations']
   if (relay && (target.search || target.hash || !relayPaths.includes(target.pathname))) {
     return jsonResponse(403, 'Relay endpoint not allowed')
   }
@@ -124,6 +127,9 @@ export const handleProxy = async (context: { request: Request; env?: ProxyEnv })
   }
 
   const forwardHeaders = new Headers()
+  if (tencent) for (const key of ['x-tc-action','x-tc-region','x-tc-version','x-tc-timestamp']) {
+    const value = request.headers.get(key); if (value) forwardHeaders.set(key, value)
+  }
   if (relay) forwardHeaders.set('x-openai-actor-authorization', 'local-image-extension')
   for (const key of ['content-type', 'authorization', 'x-goog-api-key', 'x-dashscope-async']) {
     const val = request.headers.get(key)

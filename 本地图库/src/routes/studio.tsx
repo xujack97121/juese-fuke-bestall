@@ -50,7 +50,7 @@ import {
   type ComfyPresetId,
   checkComfyWorkflow,
   COMFYUI_WORKFLOW_TEMPLATES,
-  detectComfyUi,
+  testComfyConnection,
   fileToDataUrl,
   fetchComfyObjectInfo,
   parseComfyWorkflowNodes,
@@ -60,7 +60,6 @@ import {
 } from '@/services/aiGenerator'
 import { poseImagePath, poseThumbPath, referenceImageUrl, uploadedReferences } from '@/lib/recipeImages'
 import { useStudio } from '@/store/studioStore'
-import { relayModelOptions } from '@/services/zhenlabs'
 import { getGptInputFidelity } from '@/lib/gptImageCapabilities'
 import type { RandomScope, ReferenceSlot } from '@/lib/randomRecipe'
 import { selectCostumeView } from '@/lib/costumeSources'
@@ -71,7 +70,6 @@ import type {
   GenerationHistoryItem,
   GptParams,
   ImagePassMode,
-  ImageProviderId,
   QwenParams,
   PixAiParams,
 } from '@/types/gallery'
@@ -82,7 +80,6 @@ export const Route = createFileRoute('/studio')({
   component: StudioPage,
 })
 
-const PROVIDER_LIST: ImageProviderId[] = ['gemini', 'gpt', 'zhenlabs', 'qwen', 'doubao', 'pixai', 'comfyui']
 
 function StudioPage() {
   const {
@@ -106,7 +103,6 @@ function StudioPage() {
     removeExtraImage,
     updateExtraImageName,
     updateApiConfig,
-    updateProviderConfig,
     updatePixAiParams,
     updateGptParams,
     updateGeminiParams,
@@ -179,31 +175,16 @@ function StudioPage() {
     setComfyCheck(null)
     try {
       const cfg = apiConfig.providers.comfyui
-      const found = await detectComfyUi(cfg.baseUrl, cfg.apiKey)
-      if (!found) {
-        setComfyCheck({
-          ok: false,
-          errors: [
-            t('未找到可用的 ComfyUI 服务（已尝试：{url}、127.0.0.1:8000、127.0.0.1:8188）。请确认 ComfyUI 已启动，并检查跨域 (CORS) 设置。', { url: cfg.baseUrl || t('默认地址') }),
-          ],
-          warnings: [],
-          fixes: [],
-        })
-        return
-      }
-      if (found.baseUrl !== cfg.baseUrl.trim().replace(/\/+$/, '')) {
-        updateProviderConfig('comfyui', { baseUrl: found.baseUrl })
-        toast.success(t('已自动识别 ComfyUI 地址：{url}', { url: found.baseUrl }))
-      }
+      const info = await testComfyConnection(cfg.baseUrl, cfg.apiKey)
       const cp = apiConfig.comfyuiParams
-      const result = await checkComfyWorkflow(found.baseUrl, cfg.apiKey, cp.workflowJson, [
+      const result = await checkComfyWorkflow(cfg.baseUrl, cfg.apiKey, cp.workflowJson, [
         cp.portraitNodeId,
         cp.costumeNodeId,
         cp.poseNodeId,
         cp.stitchedNodeId,
       ])
       // 自动修复仅用于提交副本，保留导入的原始 API。
-      setComfyCheck({ ...result, info: `${found.info}（${found.baseUrl}）` })
+      setComfyCheck({ ...result, info: `${info}（${cfg.baseUrl}）` })
     } catch (e) {
       setComfyCheck({ ok: false, errors: [e instanceof Error ? e.message : t('检测失败')], warnings: [], fixes: [] })
     } finally {
@@ -430,7 +411,7 @@ function StudioPage() {
         title={t('AI 角色合成台')}
         actions={
           activeProvider === 'comfyui' ? <ComfyConnectionStatus compact /> : <Button variant="outline" size="sm" asChild>
-            <Link to="/settings">
+            <Link to="/model-settings" search={{ scene: 'image' }}>
               <KeyRoundIcon className="size-4" />
               {providerCfg.apiKey.trim() ? t('{name} 已配置', { name: providerMeta.shortName }) : t('配置 API Key')}
             </Link>
@@ -800,21 +781,7 @@ function StudioPage() {
             }
           >
             <Field label={t('接口协议')}>
-              <Select
-                value={activeProvider}
-                onValueChange={(v) => updateApiConfig({ activeProvider: v as ImageProviderId })}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PROVIDER_LIST.map((pid) => (
-                    <SelectItem key={pid} value={pid}>
-                      {t(PROVIDER_META[pid].name)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Link to="/model-settings" search={{ scene: 'image' }} className="text-sm underline">{t(providerMeta.name)} · 全局模型设置</Link>
             </Field>
 
             {activeProvider === 'comfyui' ? (
@@ -931,39 +898,7 @@ function StudioPage() {
                 </div>
               </Field>
             ) : (
-              <>
-                <Field label={t('模型 ID')}>
-                  <Select
-                    disabled={activeProvider === 'zhenlabs' && !providerCfg.imageModelIds?.length}
-                    value={providerCfg.model}
-                    onValueChange={(v) => updateProviderConfig(activeProvider, { model: v })}
-                  >
-                    <SelectTrigger className="w-full font-mono text-xs">
-                      <SelectValue placeholder={activeProvider === 'zhenlabs' ? (providerCfg.imageModelIds ? t('没有获取到图片模型') : t('请先获取图片模型')) : undefined} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(activeProvider === 'zhenlabs' ? relayModelOptions(providerCfg.imageModelIds) : providerMeta.models).map((m) => (
-                        <SelectItem key={m.value} value={m.value} className="font-mono text-xs">
-                          {t(m.label)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                {activeProvider !== 'zhenlabs' && providerCfg.model === 'custom' && (
-                  <Field label={t('自定义模型 ID')}>
-                    <Input
-                      value={providerCfg.customModel}
-                      onChange={(e) =>
-                        updateProviderConfig(activeProvider, { customModel: e.target.value })
-                      }
-                      placeholder={t('输入模型 ID')}
-                      className="bg-background font-mono text-xs"
-                    />
-                  </Field>
-                )}
-              </>
+              <Field label={t('模型 ID')}><span className="break-all font-mono text-sm">{(providerCfg.model === 'custom' ? providerCfg.customModel : providerCfg.model) || '未配置'}</span></Field>
             )}
 
             {activeProvider === 'pixai' && <>
@@ -1102,22 +1037,6 @@ function StudioPage() {
               <>
                 {activeProvider === 'gemini' && (
                   <>
-                    <Field label={t('Gemini 协议模式')}>
-                      <Select
-                        value={apiConfig.geminiParams.endpointMode}
-                        onValueChange={(v) =>
-                          updateGeminiParams({ endpointMode: v as GeminiParams['endpointMode'] })
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="native">Native (:generateContent)</SelectItem>
-                          <SelectItem value="openai_chat">OpenAI Chat (/v1/chat/completions)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
                     <Field label={t('宽高比 (aspectRatio)')}>
                       <Select
                         value={apiConfig.geminiParams.aspectRatio}
@@ -1159,24 +1078,6 @@ function StudioPage() {
 
                 {activeProvider === 'gpt' && (
                   <>
-                    <Field label={t('调用端点 (endpointMode)')}>
-                      <Select
-                        value={apiConfig.gptParams.endpointMode}
-                        onValueChange={(v) =>
-                          updateGptParams({ endpointMode: v as GptParams['endpointMode'] })
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="images_edits_json">/v1/images/edits (JSON)</SelectItem>
-                          <SelectItem value="responses">/v1/responses</SelectItem>
-                          <SelectItem value="chat">/v1/chat/completions</SelectItem>
-                          <SelectItem value="images_edits">/v1/images/edits (Multipart)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </Field>
                     <Field label={t('输出尺寸 (size)')}>
                       <Select
                         value={apiConfig.gptParams.size}

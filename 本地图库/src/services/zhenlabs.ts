@@ -10,7 +10,7 @@ export function relayOrigin(base: string) {
   } catch { return '' }
 }
 
-async function requestRelay(base: string, path: 'models' | 'responses' | 'images/edits', key: string, proxy: boolean, payload?: object, signal?: AbortSignal) {
+async function requestRelay(base: string, path: 'models' | 'responses' | 'images/edits' | 'images/generations', key: string, proxy: boolean, payload?: object, signal?: AbortSignal) {
   const origin = relayOrigin(base)
   if (!origin) throw new Error('请填写有效的 HTTPS Base URL（不含密钥、查询参数或片段）')
   const prefix = new URL(base.trim()).pathname.replace(/\/+$/, '') || '/v1'
@@ -46,7 +46,7 @@ function imageModelId(entry: any): string | undefined {
   if (entry?.capabilities?.image_generation === true || ['image', 'image_generation', 'text-to-image', 'image-to-image'].includes(kind)) return id
   if (entry?.capabilities?.image_generation === false) return
   const name = id.split('/').pop() || ''
-  return /^(?:gpt-image|chatgpt-image|dall-e|imagen|seedream|qwen-image|flux|stable-diffusion|sdxl)(?:[.:-]|$)/i.test(name) || /^(?:doubao-seedream-|gemini-[\w.-]*-image(?:-|$))/i.test(name) ? id : undefined
+  return /^(?:gpt-image|chatgpt-image|dall-e|imagen|seedream|qwen-image|z-image|flux|stable-diffusion|sdxl|wan[\d.]+-image)(?:[.:-]|$)/i.test(name) || /^(?:doubao-(?:seedream|seededit)-|gemini-[\w.-]*-image(?:-|$))/i.test(name) ? id : undefined
 }
 
 export function imageModelIds(entries: unknown): string[] {
@@ -79,11 +79,12 @@ export async function generateRelayImage(base: string, key: string, proxy: boole
       if (!extension) throw new Error(`参考图 ${index + 1} 格式不受支持，请使用 PNG、JPEG 或 WebP。`)
       form.append(images.length === 1 ? 'image' : 'image[]', blob, `ref_${index + 1}.${extension}`)
     })
-    const result = await requestRelay(base, 'images/edits', key, proxy, form, signal)
+    const path = images.length ? 'images/edits' : 'images/generations'
+    const result = await requestRelay(base, path, key, proxy, images.length ? form : { model, prompt, n: 1 }, signal)
     const image = result?.data?.[0]
     if (typeof image?.b64_json === 'string' && image.b64_json) return `data:image/png;base64,${image.b64_json}`
     if (typeof image?.url === 'string' && /^https:\/\//i.test(image.url)) return image.url
-    throw new Error('中转站的 /images/edits 未返回图片，请确认该站为所选模型提供参考图编辑接口。')
+    throw new Error(`中转站的 /${path} 未返回图片，请确认该站支持所选模型。`)
   }
   const result = await requestRelay(base, 'responses', key, proxy, {
     model, store: false,

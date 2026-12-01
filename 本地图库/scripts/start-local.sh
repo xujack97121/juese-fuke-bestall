@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 entry="${1:?需要入口路径}"
-case "$entry" in /poses|/workbench) ;; *) echo '未知入口'; exit 1;; esac
+case "$entry" in /poses|/gallery|/workbench|/radar) ;; *) echo '未知入口'; exit 1;; esac
 shift
 url="http://127.0.0.1:5273"
 if ! command -v node >/dev/null; then
@@ -19,7 +19,7 @@ if /usr/bin/curl --noproxy '*' -fsS --max-time 1 "$url/data/stats.json" 2>/dev/n
   [[ "${1:-}" == '--no-open' ]] || /usr/bin/open "$url$entry"
   exit 0
 fi
-echo "本地入口：$url$entry（仅本机可访问）"
+echo "本地入口：${url}${entry}（仅本机可访问）"
 echo '请保留此窗口；按 Control+C 停止服务。'
 options=()
 if [[ "${1:-}" != '--no-open' ]]; then options+=(--open "$entry"); fi

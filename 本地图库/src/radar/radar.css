@@ -1,0 +1,35 @@
+.radar { min-height: calc(100svh - var(--shell-top)); padding: clamp(16px,2vw,28px) 0 clamp(24px,4vw,52px); color: #213f34; background: #f6f7f1; }
+.radar-wrap { width: min(1100px,calc(100% - 32px)); margin: auto; }
+.radar button { display: inline-flex; align-items: center; gap: 7px; }
+.radar p { color: #54665a; font-size: 14px; line-height: 1.7; }
+.radar nav { display: flex; gap: 6px; margin: 0 0 18px; border-bottom: 1px solid #d4dfd5; }
+.radar nav button { padding: 10px 16px; border-bottom: 3px solid transparent; }
+.radar nav [aria-current] { border-color: #365e48; font-weight: 700; }
+.radar article { padding: clamp(16px,3vw,32px); background: #fff; border: 1px solid #dce2d9; border-radius: 15px; }
+.radar-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.radar .radar-meta,.radar-delta { color: #607367; font-size: 12px; }
+.radar-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 15px 0; }.radar-controls input { flex: 1 1 180px; min-width: 0; border: 1px solid #c9d5ca; border-radius: 7px; padding: 8px 12px; background: #fff; font-size: 14px; }
+.radar-controls button { border: 1px solid #355d48; border-radius: 7px; background: #355d48; color: #fff; padding: 8px 14px; font-size: 14px; }.radar-controls .radar-secondary { background: white; color: #355d48; }
+.radar article > .radar-controls:first-child { margin-top: 0; }
+.radar-board-switch { display: inline-flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--app-raised,#edf1eb); }
+.radar-board-switch button { padding: 6px 12px; border-radius: 6px; font-size: 14px; }
+.radar-board-switch button[aria-pressed=true] { background: #355d48; color: #fff; font-weight: 600; }
+.radar button:not(:disabled) { cursor: pointer; }.radar button:disabled { opacity: .55; }.radar a:hover { text-decoration: underline; }.radar :focus-visible { outline: 2px solid #427758; outline-offset: 2px; }
+.radar-account { padding: 12px 16px; background: #f3f6ef; border-radius: 9px; }.radar-account .radar-controls { margin: 0; }.radar-qr { flex-basis: 100%; }.radar-qr img { background: white; padding: 6px; }
+.radar-list { margin-top: 12px; }.radar-list li { display: flex; align-items: baseline; gap: 14px; padding: 12px 0; border-top: 1px solid #e4eae3; overflow-wrap: anywhere; }.radar-rank { font: 600 13px ui-monospace,monospace; color: #46614e; }.radar-delta { margin-left: auto; white-space: nowrap; }.radar [role=alert] { background: #fff6e3; color: #784d17; border-radius: 6px; padding: 8px 12px; }
+.dark .radar { background: var(--app-canvas); color: var(--app-ink); }
+.dark .radar article, .dark .radar-controls input { background: var(--app-panel); border-color: var(--app-line); }
+.dark .radar :is(p, .radar-meta, .radar-rank, .radar-delta) { color: var(--app-muted); }
+.dark :is(.radar nav, .radar-list li) { border-color: var(--app-line); }
+.dark .radar nav [aria-current] { border-color: var(--app-accent); }
+.dark :is(.radar-account, .radar-controls .radar-secondary) { background: var(--app-raised); color: var(--app-ink); }
+.dark .radar [role=alert] { background: #403524; color: #f2d5a0; }
+.dark .radar :focus-visible { outline-color: var(--app-accent); }
+.radar-hot-list li { display: grid; grid-template-columns: 2ch 76px minmax(0,1fr) auto; align-items: center; }
+.radar-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 76/54; overflow: hidden; border-radius: 7px; background: var(--app-raised,#eef1eb); color: var(--app-muted,#607367); font-size: 11px; }
+.radar-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 520px) { .radar-hot-list li { grid-template-columns: 2ch 60px minmax(0,1fr) auto; gap: 8px; } }
+.radar-topics { border-top: 1px solid var(--app-line, #dce2d9); padding-top: 18px; margin-top: 18px; }
+.radar-topics h2 { font-size: 18px; font-weight: 650; margin-bottom: 5px; }
+.radar-topics .radar-controls { align-items: center; }.radar-topics label { font-size: 14px; font-weight: 550; }
+.radar-topics select { font: inherit; border: 1px solid var(--app-line, #c9d5ca); border-radius: 7px; padding: 7px; background: var(--app-panel, white); }

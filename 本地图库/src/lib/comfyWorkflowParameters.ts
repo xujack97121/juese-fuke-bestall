@@ -40,6 +40,8 @@ export function workflowIdentity(json: string): string {
 
 const scalar = (value: unknown): value is WorkflowScalar => typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))
 
+export const isBaseModelInput = (input: string) => ['ckpt_name', 'unet_name', 'diffusion_model_name'].includes(input)
+
 export function getWorkflowControls(json: string, schemas: ComfyObjectInfo, excluded = new Set<string>()): WorkflowControl[] {
   const workflow = parseParameterWorkflow(json)
   if (!workflow) return []
@@ -60,7 +62,7 @@ export function getWorkflowControls(json: string, schemas: ComfyObjectInfo, excl
       let type: WorkflowControl['type']
       let options: WorkflowScalar[] | undefined
       const schemaOptions = Array.isArray(kind) ? kind : kind === 'COMBO' && Array.isArray(settings.options) ? settings.options : undefined
-      if (schemaOptions && schemaOptions.every(scalar)) { type = 'enum'; options = schemaOptions; if (!options.some((option) => option === value)) continue }
+      if (schemaOptions && schemaOptions.every(scalar)) { type = 'enum'; options = schemaOptions; if (!options.includes(value) && !isBaseModelInput(input)) continue }
       else if (kind === 'BOOLEAN' && typeof value === 'boolean') type = 'boolean'
       else if ((kind === 'INT' || kind === 'FLOAT') && typeof value === 'number') type = 'number'
       else if (kind === 'STRING' && typeof value === 'string') type = 'string'

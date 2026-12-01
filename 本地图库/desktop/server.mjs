@@ -1,15 +1,20 @@
 import { createServer } from 'node:http'
+import { handleRadar } from '../server/radar/local.ts'
+import { desktopRadar } from './radar.mjs'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import httpProxy from 'http-proxy'
 import { handleProxy } from '../functions/api/proxy.ts'
+import { createLeadsHandler } from '../server/leads/local.ts'
 
-const routes = new Set(['/', '/radar', '/leads', '/ai-images', '/workbench', '/gallery', '/poses', '/costumes', '/portraits', '/studio', '/settings', '/guide'])
+const routes = new Set(['/', '/radar', '/leads', '/ai-images', '/workbench', '/gallery', '/poses', '/costumes', '/portraits', '/studio', '/settings', '/model-settings', '/guide'])
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.json':'application/json', '.css':'text/css', '.woff2':'font/woff2', '.jpg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.svg':'image/svg+xml' }
 
 export async function serveDesktop(root, port = 5274) {
+  const radar = desktopRadar(path.dirname(root))
+  const handleLeads = createLeadsHandler()
   const origin = `http://127.0.0.1:${port}`
   const comfy = new URL(process.env.COMFYUI_URL || 'http://127.0.0.1:8000')
   if (!['127.0.0.1','localhost','[::1]'].includes(comfy.hostname) || !['http:','https:'].includes(comfy.protocol)) throw new Error('桌面代理仅允许本机 ComfyUI 地址')
@@ -22,6 +27,8 @@ export async function serveDesktop(root, port = 5274) {
       if (!allowed(req)) { res.writeHead(403).end(); return }
       const pathname = decodeURIComponent((req.url || '/').split('?')[0]);
       if (!pathname.startsWith('/') || /[\\:\0]/.test(pathname) || pathname.split('/').some(segment => segment === '..' || segment === '.')) { res.writeHead(400).end(); return }
+      if (pathname.startsWith('/api/radar/')) { await handleRadar(req, res, radar.ready); return }
+      if (pathname.startsWith('/api/leads/')) { await handleLeads(req, res); return }
       if (pathname === '/api/proxy') {
         const method = req.method || 'GET'
         const body = ['POST','PUT','PATCH'].includes(method) ? Readable.toWeb(req) : undefined
@@ -51,5 +58,5 @@ export async function serveDesktop(root, port = 5274) {
     req.url = req.url.slice('/comfy'.length); proxy.ws(req, socket, head, {}, () => socket.destroy())
   })
   await new Promise((resolve, reject) => { backend.once('error', reject); backend.listen(port, '127.0.0.1', resolve) })
-  return { origin, close: () => { backend.closeAllConnections(); backend.close() } }
+  return { origin, close: () => { radar.close(); backend.closeAllConnections(); backend.close() } }
 }

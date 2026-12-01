@@ -3,7 +3,6 @@ import { DicesIcon, PanelsTopLeft, ShieldCheckIcon, SparklesIcon } from 'lucide-
 import { Fragment } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { costumesQuery, portraitsQuery, posesQuery } from '@/api/gallery'
-import { ThemeToggle } from '@/components/theme/ThemeToggle'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -45,7 +44,7 @@ export function AppHeader() {
   return (
     <header className="@container/header flex min-h-14 shrink-0 items-center gap-2 border-b border-border/60 px-4">
       <SidebarTrigger className="-ml-1" />
-      <Link to="/workbench" aria-label={t('返回工作台')} title={t('返回工作台')} className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      <Link to="/" aria-label={t('返回工作台')} title={t('返回工作台')} className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         <PanelsTopLeft className="size-4" aria-hidden="true" /><span className="hidden @2xl/header:inline">{t('返回工作台')}</span>
       </Link>
       <Separator orientation="vertical" className="mr-2 h-4 data-vertical:self-center" />
@@ -101,7 +100,6 @@ export function AppHeader() {
         </Button>
         <LanguageSwitch className="hidden @3xl/header:flex" />
         <LanguageMenu className="@3xl/header:hidden" />
-        <ThemeToggle />
       </div>
     </header>
   )
