@@ -4,7 +4,6 @@ import { BarChart3, MessagesSquare, Mail, Radio } from 'lucide-react'
 import { errorText, leadsRequest } from '@/leads/api'
 import { SeoPanel } from '@/leads/SeoPanel'
 import { GeoPanel } from '@/leads/GeoPanel'
-import { WechatPanel } from '@/leads/WechatPanel'
 import type { Connections, Platform, PublicConfig } from '@/leads/model'
 import '@/leads/leads.css'
 
@@ -29,6 +28,8 @@ function Leads() {
     <nav className="ld-tabs" aria-label="获客线索板块">{tabs.map(([label, Icon]) => <button key={label} aria-current={tab === label ? 'page' : undefined} onClick={() => setTab(label)}><Icon size={17} />{label}</button>)}</nav>
     {(tab === 'SEO' || tab === 'GEO') && !ready && (error ? <p role="alert" className="ld-error">{error} <button onClick={() => { setError(''); setAttempt(value => value + 1) }}>重试</button></p> : <p role="status" className="ld-note">正在读取本机配置…</p>)}
     <div hidden={tab !== 'SEO'}><SeoPanel {...props} /></div><div hidden={tab !== 'GEO'}><GeoPanel {...props} /></div>
-    {tab === '消息' && <WechatPanel />}
+    {tab === '消息' && <section className="ld-empty" aria-label="个人微信接入"><Mail size={24} aria-hidden="true" /><strong>个人微信接入</strong>
+      <p>{/^Win/i.test(navigator.platform) ? 'Windows 版暂未开放此功能。' : '此功能仅兼容 Windows 系统。'}</p>
+    </section>}
   </div></main>
 }

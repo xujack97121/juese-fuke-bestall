@@ -23,6 +23,14 @@ async function verify() {
     const category = name => page.getByRole('link').filter({ has: page.getByRole('heading', { name: new RegExp(name) }) })
     await page.goto(base + '/')
     await page.getByRole('heading', { name: '我的项目', exact: true }).waitFor()
+    const language = page.getByRole('group', { name: 'Language / 语言' })
+    assert.equal(await language.getByRole('button').count(), 2)
+    await language.getByRole('button', { name: 'English' }).click()
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).waitFor()
+    await page.reload()
+    assert.equal(await language.getByRole('button', { name: 'English' }).getAttribute('aria-pressed'), 'true')
+    await language.getByRole('button', { name: '中文' }).click()
+    await page.getByRole('navigation', { name: '功能标签' }).waitFor()
     await page.getByRole('link', { name: '进入爆款复刻' }).click()
     await gallery.waitFor(); await page.waitForURL(base + '/gallery')
     await page.getByRole('link', { name: '返回工作台', exact: true }).click(); await page.waitForURL(base + '/')
@@ -30,6 +38,7 @@ async function verify() {
     await page.goBack(); await page.waitForURL(base + '/')
     const top = page.getByRole('navigation', { name: '功能标签' })
     const sub = page.getByRole('navigation', { name: 'AI内容子标签' })
+    await top.waitFor()
     assert.deepEqual(await top.getByRole('link').allTextContents(), ['总控台', '热点雷达', '获客线索', 'AI内容'])
     for (const tab of ['热点雷达', '获客线索', 'AI内容']) {
       await top.getByRole('link', { name: tab, exact: true }).click()
@@ -52,6 +61,13 @@ async function verify() {
     }
     for (const width of [1366, 390, 320]) {
       await page.setViewportSize({ width, height: 900 })
+      assert.equal(await language.count(), 1)
+      const logo = await page.getByRole('link', { name: 'Bestall 首页' }).boundingBox()
+      const slogan = await page.getByText('最好的一切，从AI开始', { exact: true }).boundingBox()
+      assert.ok(slogan && slogan.y >= logo.y + logo.height - 1)
+      const switcher = await language.boundingBox()
+      const settings = await page.getByRole('link', { name: '设置', exact: true }).boundingBox()
+      assert.ok(settings.x >= switcher.x + switcher.width - 1 && Math.abs(settings.y - switcher.y) < 5)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       if (process.env.WB_SCREENSHOTS && width !== 320) await page.screenshot({ path: `${process.env.WB_SCREENSHOTS}/gallery-${width}.png`, fullPage: true })
     }

@@ -1,7 +1,6 @@
 import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
 import path from 'node:path'
 import { serveDesktop } from './server.mjs'
-import { installWechat } from './wechat.mjs'
 
 let backend, window
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), '总控台'))
@@ -23,8 +22,7 @@ else {
     ]))
     session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => callback(permission === 'clipboard-sanitized-write' && details.requestingUrl?.startsWith(origin + '/')))
     window = new BrowserWindow({ width:1280,height:880,minWidth:540,minHeight:480,backgroundColor:'#faf9f5',title:'Bestall',show:false,
-      webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,preload:path.join(app.getAppPath(),'wechat-preload.cjs'),additionalArguments:[`--bestall-origin=${origin}`]} })
-    installWechat(window, origin)
+      webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false} })
     const openExternal = url => { if (/^https?:\/\//i.test(url)) void shell.openExternal(url).catch(() => {}) }
     window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== origin) { event.preventDefault(); openExternal(url) } })
     window.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return {action:'deny'} })

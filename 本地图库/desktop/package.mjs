@@ -1,6 +1,6 @@
 import { build as bundle } from 'esbuild'
 import { build, Platform, Arch } from 'electron-builder'
-import { copyFile, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,12 +13,11 @@ const windows = target === 'win32'
 const productName = windows ? 'Bestall' : '总控台'
 const releases = path.resolve(root, '..', '桌面发行版')
 await bundle({ entryPoints:[path.join(root,'desktop/main.mjs')], bundle:true, platform:'node', target:'node22', format:'cjs', external:['electron'], outfile:path.join(stage,'main.cjs') })
-await copyFile(path.join(root,'desktop/wechat-preload.cjs'), path.join(stage,'wechat-preload.cjs'))
 await writeFile(path.join(stage,'package.json'),JSON.stringify({name:'replica-control-center',productName,packageManager:'pnpm@11.25.0',version:'1.1.0',description:'最好的一切，从AI开始',author:'Bestall',main:'main.cjs'}))
 const folders = ['dist','img','thumbs','local-data','data/i18n']
 await build({projectDir:stage,targets:windows ? Platform.WINDOWS.createTarget(['zip'], Arch.x64) : Platform.MAC.createTarget(['dir'], process.arch === 'arm64' ? Arch.arm64 : Arch.x64),
   config:{appId:'local.replica.controlcenter',productName,electronVersion:'44.7.0',...(process.env.ELECTRON_DIST ? {electronDist:process.env.ELECTRON_DIST} : {}),
-    directories:{output:process.env.DESKTOP_OUTPUT || (windows ? path.join(releases,'Bestall-1.1') : releases)},files:['main.cjs','wechat-preload.cjs','package.json'],npmRebuild:false,
+    directories:{output:process.env.DESKTOP_OUTPUT || (windows ? path.join(releases,'Bestall-1.1') : releases)},files:['main.cjs','package.json'],npmRebuild:false,
     extraResources:[...folders.map(folder => ({from:path.join(root,folder),to:'library/'+(folder==='local-data'?'data':folder)})),
       {from:path.join(root,'scripts/radar/service.py'),to:'radar/service.py'},
       {from:path.join(root,'scripts/radar/topics.py'),to:'radar/topics.py'},

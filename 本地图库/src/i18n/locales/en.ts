@@ -1,5 +1,16 @@
 // 英文界面文案：key 为源码中 t() 的中文原文，缺失时自动回退为中文。
 const dict: Record<string, string> = {
+  'Bestall 首页': 'Bestall home',
+  '功能标签': 'Main navigation',
+  'AI内容子标签': 'AI content tools',
+  '总控台': 'Dashboard',
+  '热点雷达': 'Trend Radar',
+  '获客线索': 'Leads',
+  'AI内容': 'AI Content',
+  'AI生图': 'AI Images',
+  '爆款复刻': 'Viral Studio',
+  '设置': 'Settings',
+  '全局设置': 'Global settings',
   '中转站': 'Relay',
   '没有获取到图片模型': 'No image models found',
   '请先获取图片模型': 'Fetch image models first',

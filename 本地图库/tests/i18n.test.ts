@@ -2,14 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { detectLang, poseKey, t } from '../src/i18n'
+import { detectLang, isLang, LANGS, poseKey, t } from '../src/i18n'
 import en from '../src/i18n/locales/en'
-import th from '../src/i18n/locales/th'
 
 const root = join(import.meta.dirname, '..')
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(join(root, path), 'utf8')) as T
-const LOCALES = { en, th }
-const LANGS = ['en', 'th'] as const
+const LOCALES = { en }
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -30,7 +28,9 @@ function uiKeys(): Set<string> {
 }
 
 test('first visit picks the language from the browser, Chinese otherwise', () => {
-  assert.equal(detectLang(['th-TH', 'en-US']), 'th')
+  assert.deepEqual(LANGS, ['zh', 'en'])
+  assert.equal(isLang('th'), false)
+  assert.equal(detectLang(['th-TH', 'en-US']), 'zh')
   assert.equal(detectLang(['en-GB']), 'en')
   assert.equal(detectLang(['zh-CN', 'en']), 'zh')
   assert.equal(detectLang(['ja-JP', 'th']), 'zh')
@@ -42,11 +42,10 @@ test('Chinese stays the default: t() returns the source text with placeholders f
   assert.equal(t('加载更多（剩余 {n} 套）', { n: 3 }), '加载更多（剩余 3 套）')
 })
 
-test('every UI string has an English and a Thai translation with the same placeholders', () => {
+test('every UI string has an English translation with the same placeholders', () => {
   const keys = uiKeys()
   assert.ok(keys.size > 300, `found only ${keys.size} t() keys`)
-  for (const lang of LANGS) {
-    const dict = LOCALES[lang]
+  for (const [lang, dict] of Object.entries(LOCALES)) {
     const missing = [...keys].filter((k) => !dict[k])
     assert.deepEqual(missing, [], `${lang}: missing ${missing.length} UI strings`)
     for (const [zh, value] of Object.entries(dict)) {
@@ -70,7 +69,7 @@ test('data labels cover every pose, costume and term, keyed by the existing ids'
   ])
   const poseKeys = new Set(poses.map((p) => poseKey(p.id)))
   const costumeIds = new Set(costumes.map((c) => c.id))
-  for (const lang of LANGS) {
+  for (const lang of Object.keys(LOCALES)) {
     const labels = {
       poses: readJson<Record<string, string>>(`data/i18n/${lang}/poses.json`),
       costumes: readJson<Record<string, string>>(`data/i18n/${lang}/costumes.json`),
